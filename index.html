@@ -12,15 +12,17 @@
 <section class="panel"><h2>Market instrument</h2><div class="controls"><label>Symbol<br><input id="symbol" value="BTCUSDT" maxlength="20" aria-label="Symbol Binance Futures"></label><label>Interval<br><select id="interval"><option value="1d">1D · daily</option><option value="4h">4H · four hours</option><option value="1h">1H · hourly</option></select></label><label>Throat scale b<br><input id="b" type="number" min=".1" max="100" step=".1" value="2"></label><label>Phase sensitivity<br><input id="sensitivity" type="number" min=".1" max="5" step=".1" value="1"></label><div style="align-self:end"><button id="run">Analyze market</button></div></div><div id="status" class="status">Masukkan simbol futures Binance lalu jalankan analisis.</div></section>
 <section class="grid"><div class="metric"><small>Last close</small><strong id="price">—</strong></div><div class="metric"><small>24h candle change</small><strong id="change">—</strong></div><div class="metric"><small>EB curvature K</small><strong id="curvature">—</strong></div><div class="metric"><small>JSD shift</small><strong id="jsd">—</strong></div></section>
 <section class="panel">
-<div class="section-head"><div><div class="eyebrow">01 / MARKET STRUCTURE</div><h2>Phase timeline · synchronized view</h2></div><span class="pill">SAME TIME AXIS</span></div>
-<div class="viz-grid">
-<div class="viz-card"><div class="viz-head"><b>01 · PRICE ACTION</b><span>OHLC candles</span></div><canvas id="priceChart" class="viz-canvas" width="900" height="220"></canvas></div>
-<div class="viz-card"><div class="viz-head"><b>02 · EB PHASE COORDINATE</b><span>l(t) · zero = proxy throat</span></div><canvas id="phaseChart" class="viz-canvas" width="900" height="180"></canvas></div>
-<div class="viz-card"><div class="viz-head"><b>03 · DISTRIBUTION SHIFT</b><span>Jensen–Shannon divergence</span></div><canvas id="jsdChart" class="viz-canvas" width="900" height="160"></canvas></div>
-<div class="viz-card"><div class="viz-head"><b>04 · MARKET ACTIVITY</b><span>Quote-volume ratio</span></div><canvas id="volumeChart" class="viz-canvas" width="900" height="160"></canvas></div>
-<div class="viz-card"><div class="viz-head"><b>05 · BUY PRESSURE</b><span>Taker-buy share · 50% = balanced</span></div><canvas id="buyChart" class="viz-canvas" width="900" height="160"></canvas></div>
+<div class="section-head"><div><div class="eyebrow">01 / MARKET STRUCTURE</div><h2>Combined pattern · three-line view</h2></div><span class="pill">ONE TIME AXIS</span></div>
+<div class="viz-card">
+<div class="legend" style="margin:2px 0 12px">
+<span><i class="dot" style="background:#57d6d0"></i>PRICE</span>
+<span><i class="dot" style="background:#f3bd62"></i>EB PHASE l(t)</span>
+<span><i class="dot" style="background:#c5a5ff"></i>JSD SHIFT</span>
+<span style="margin-left:auto">Latest: <b id="lineLatest">waiting for data</b></span>
 </div>
-<p class="note">Semua panel memakai urutan candle yang sama. Bandingkan tanggal untuk melihat apakah perubahan distribusi, aktivitas, dan tekanan beli muncul sebelum atau sesudah pergerakan harga. Skala tiap panel berdiri sendiri.</p>
+<canvas id="combinedChart" class="viz-canvas" width="1100" height="390" style="height:340px"></canvas>
+</div>
+<p class="note">Ketiga garis memakai sumbu waktu dan area grafik yang sama. Setiap garis dinormalisasi hanya untuk tampilan agar pola naik-turun dan urutan perubahannya mudah dibandingkan. Nilai asli tidak diubah dan tetap ditampilkan pada metrik. Garis EB mempertahankan penanda l(t) = 0 sebagai garis tengah acuannya.</p>
 </section>
 <section class="panel"><div class="section-head"><div><div class="eyebrow">02 / RESEARCH LENS</div><h2>What preceded the move?</h2></div><span class="pill">HISTORICAL STUDY</span></div>
 <div class="research-grid">
@@ -43,8 +45,51 @@ function jsd(p,q){const m=p.map((x,i)=>(x+q[i])/2);const kl=(a,b)=>a.reduce((s,x
 function analyze(candles,b,sensitivity){const rows=[];for(let i=30;i<candles.length;i++){const prev=candles.slice(i-30,i),cur=candles.slice(i-15,i);const c=candles[i],returns=prev.slice(1).map((x,j)=>Math.log(x.close/prev[j].close));const ret=Math.log(c.close/candles[i-1].close);const baseVol=mean(prev.map(x=>x.quoteVolume));const volRatio=c.quoteVolume/(baseVol||1);const buy=c.takerBuyQuote/(c.quoteVolume||1);const p=hist(prev.map(x=>x.quoteVolume)),q=hist(cur.map(x=>x.quoteVolume));const divergence=jsd(p,q);const zret=(ret-mean(returns))/sd(returns);const zvol=Math.log(Math.max(.01,volRatio));const pressure=(buy-.5)*2;const raw=sensitivity*(.45*zret+.35*zvol+.20*pressure);const l=Math.max(-8,Math.min(8,raw));const radius=Math.sqrt(b*b+l*l);const K=-(b*b)/Math.pow(b*b+l*l,2);rows.push({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,ret,volRatio,buy,jsd:divergence,l,radius,K})}return rows}
 function fmt(x,n=3){return Number(x).toFixed(n)}
 function draw(rows){
-const specs=[{id:"priceChart",key:"close",color:"#57d6d0",type:"candle"},{id:"phaseChart",key:"l",color:"#f3bd62",zero:true},{id:"jsdChart",key:"jsd",color:"#c5a5ff"},{id:"volumeChart",key:"volRatio",color:"#57d6d0"},{id:"buyChart",key:"buy",color:"#65d6a1",mid:.5}];
-for(const spec of specs){const cv=$(spec.id);if(!cv)continue;const ctx=cv.getContext("2d"),w=cv.width,h=cv.height,p={l:50,r:16,t:14,b:24};ctx.clearRect(0,0,w,h);if(!rows.length)continue;const vals=rows.map(x=>x[spec.key]);let lo=Math.min(...vals),hi=Math.max(...vals);if(spec.zero){lo=Math.min(lo,0);hi=Math.max(hi,0)}if(spec.mid!==undefined){lo=Math.min(lo,spec.mid);hi=Math.max(hi,spec.mid)}if(hi===lo){hi+=1;lo-=1}const xx=i=>p.l+i*(w-p.l-p.r)/Math.max(1,rows.length-1),yy=v=>h-p.b-(v-lo)/(hi-lo)*(h-p.t-p.b);ctx.strokeStyle="#26354d";ctx.lineWidth=1;for(let g=0;g<4;g++){const y=p.t+g*(h-p.t-p.b)/3;ctx.beginPath();ctx.moveTo(p.l,y);ctx.lineTo(w-p.r,y);ctx.stroke()}if(spec.zero||spec.mid!==undefined){ctx.strokeStyle="#65758b";ctx.setLineDash([5,5]);const y=yy(spec.mid??0);ctx.beginPath();ctx.moveTo(p.l,y);ctx.lineTo(w-p.r,y);ctx.stroke();ctx.setLineDash([])}if(spec.type==="candle"){const step=(w-p.l-p.r)/Math.max(1,rows.length-1),cw=Math.max(3,Math.min(9,step*.62));for(let i=0;i<rows.length;i++){const r=rows[i],x=xx(i),col=r.close>=r.open?"#57d6a0":"#f07878";ctx.strokeStyle=col;ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(x,yy(r.high));ctx.lineTo(x,yy(r.low));ctx.stroke();const top=yy(Math.max(r.open,r.close)),bot=yy(Math.min(r.open,r.close));ctx.fillRect(x-cw/2,top,cw,Math.max(2,bot-top))}}else{ctx.strokeStyle=spec.color;ctx.lineWidth=2.5;ctx.beginPath();vals.forEach((v,i)=>{const x=xx(i),y=yy(v);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke();ctx.fillStyle=spec.color;ctx.beginPath();ctx.arc(xx(vals.length-1),yy(vals.at(-1)),4,0,Math.PI*2);ctx.fill()}ctx.fillStyle="#91a1b9";ctx.font="15px ui-monospace,monospace";ctx.fillText(fmt(hi,spec.key==="close"?6:2),4,p.t+8);ctx.fillText(fmt(lo,spec.key==="close"?6:2),4,h-p.b);ctx.fillText(new Date(rows[0].time).toISOString().slice(5,10),p.l,h-5);ctx.textAlign="right";ctx.fillText(new Date(rows.at(-1).time).toISOString().slice(5,10),w-p.r,h-5);ctx.textAlign="left"}}
+const cv=$("combinedChart");
+if(!cv)return;
+const ctx=cv.getContext("2d"),w=cv.width,h=cv.height;
+const p={l:62,r:24,t:24,b:42};
+ctx.clearRect(0,0,w,h);
+if(!rows.length)return;
+const series=[
+{key:"close",name:"PRICE",color:"#57d6d0"},
+{key:"l",name:"EB PHASE",color:"#f3bd62"},
+{key:"jsd",name:"JSD",color:"#c5a5ff"}
+];
+const x=i=>p.l+i*(w-p.l-p.r)/Math.max(1,rows.length-1);
+const y=v=>h-p.b-(v/100)*(h-p.t-p.b);
+ctx.font="14px ui-monospace,monospace";
+ctx.lineWidth=1;
+ctx.strokeStyle="#26354d";
+for(let g=0;g<=4;g++){
+const yy=p.t+g*(h-p.t-p.b)/4;
+ctx.beginPath();ctx.moveTo(p.l,yy);ctx.lineTo(w-p.r,yy);ctx.stroke();
+ctx.fillStyle="#91a1b9";ctx.fillText(String(100-g*25),12,yy+5);
+}
+const mapped={};
+for(const s of series){
+const vals=rows.map(r=>Number(r[s.key]));
+let lo=Math.min(...vals),hi=Math.max(...vals);
+if(hi===lo){hi=lo+1;lo=lo-1;}
+mapped[s.key]=vals.map(v=>((v-lo)/(hi-lo))*100);
+if(s.key==="l" && lo<=0 && hi>=0){
+const zero=((0-lo)/(hi-lo))*100;
+ctx.save();ctx.strokeStyle="#65758b";ctx.setLineDash([5,6]);ctx.lineWidth=1.5;
+ctx.beginPath();ctx.moveTo(p.l,y(zero));ctx.lineTo(w-p.r,y(zero));ctx.stroke();ctx.restore();
+}
+ctx.strokeStyle=s.color;ctx.lineWidth=3;ctx.lineJoin="round";ctx.lineCap="round";ctx.beginPath();
+mapped[s.key].forEach((v,i)=>i?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v)));
+ctx.stroke();
+const last=mapped[s.key].at(-1);
+ctx.fillStyle=s.color;ctx.beginPath();ctx.arc(x(rows.length-1),y(last),5,0,Math.PI*2);ctx.fill();
+}
+ctx.fillStyle="#91a1b9";ctx.font="13px ui-monospace,monospace";
+ctx.fillText(new Date(rows[0].time).toISOString().slice(0,10),p.l,h-12);
+ctx.textAlign="right";ctx.fillText(new Date(rows.at(-1).time).toISOString().slice(0,10),w-p.r,h-12);ctx.textAlign="left";
+const last=rows.at(-1);
+const label=$("lineLatest");
+if(label)label.textContent="Price "+fmt(last.close,6)+" · l(t) "+fmt(last.l,3)+" · JSD "+fmt(last.jsd,4);
+}
 
 async function run(){const btn=$("run");btn.disabled=true;$("status").className="status";$("status").textContent="Mengambil candle dan menghitung distribusi...";try{const symbol=$("symbol").value.trim().toUpperCase(),b=Number($("b").value),sens=Number($("sensitivity").value);if(!symbol||!(b>0)||!(sens>0))throw Error("Symbol, b, dan sensitivitas harus valid.");const res=await fetch("/api/market?"+new URLSearchParams({symbol,interval:$("interval").value,limit:"100"}));const data=await res.json();if(!res.ok)throw Error(data.error||"Gagal mengambil data.");const rows=analyze(data.candles,b,sens);if(rows.length<10)throw Error("Data historis tidak cukup.");lastData=rows;const x=rows.at(-1),prev=rows.at(-2);$("price").textContent=x.close.toLocaleString("en-US",{maximumFractionDigits:8});$("change").textContent=(x.ret*100).toFixed(2)+"%";$("curvature").textContent=fmt(x.K,6);$("jsd").textContent=fmt(x.jsd,4);$("count").textContent=data.candles.length;$("volratio").textContent=fmt(x.volRatio,2)+"×";$("buy").textContent=(x.buy*100).toFixed(1)+"%";draw(rows);$("rows").innerHTML=rows.slice(-12).reverse().map(r=>"<tr><td>"+new Date(r.time).toISOString().slice(0,10)+"</td><td>"+r.close.toPrecision(7)+"</td><td>"+(r.ret*100).toFixed(2)+"%</td><td>"+fmt(r.volRatio,2)+"×</td><td>"+fmt(r.jsd,4)+"</td><td>"+fmt(r.l,3)+"</td><td>"+fmt(r.K,6)+"</td></tr>").join("");$("status").className="status good";$("status").textContent="Analisis selesai · "+data.source+" · "+new Date(data.fetchedAt).toLocaleString()}catch(e){$("status").className="status bad";$("status").textContent=e.message}finally{btn.disabled=false}}
 $("run").addEventListener("click",run);run();
