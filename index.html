@@ -12,7 +12,7 @@
 <section class="panel"><h2>Market instrument</h2><div class="controls"><label>Symbol<br><input id="symbol" value="BTCUSDT" maxlength="20" aria-label="Symbol Binance Futures"></label><label>Interval<br><select id="interval"><option value="1d">1D · daily</option><option value="4h">4H · four hours</option><option value="1h">1H · hourly</option></select></label><label>Throat scale b<br><input id="b" type="number" min=".1" max="100" step=".1" value="2"></label><label>Phase sensitivity<br><input id="sensitivity" type="number" min=".1" max="5" step=".1" value="1"></label><div style="align-self:end"><button id="run">Analyze market</button></div></div><div id="status" class="status">Masukkan simbol futures Binance lalu jalankan analisis.</div></section>
 <section class="grid"><div class="metric"><small>Last close</small><strong id="price">—</strong></div><div class="metric"><small>24h candle change</small><strong id="change">—</strong></div><div class="metric"><small>EB curvature K</small><strong id="curvature">—</strong></div><div class="metric"><small>JSD shift</small><strong id="jsd">—</strong></div></section>
 <section class="panel">
-<div class="section-head"><div><div class="eyebrow">01 / MARKET STRUCTURE</div><h2>Combined pattern · three-line view</h2></div><span class="pill">ONE TIME AXIS</span></div>
+<div class="section-head"><div><div class="eyebrow">01 / MARKET STRUCTURE</div><h2>Price action & EB pattern</h2></div><span class="pill">SYNCHRONIZED TIME AXIS</span></div>
 <div class="viz-card">
 <div class="viz-head"><b>CANDLESTICK · OHLC</b><span>Green = bullish · Red = bearish</span></div>
 <canvas id="candleChart" class="viz-canvas" width="1100" height="300" style="height:260px"></canvas>
